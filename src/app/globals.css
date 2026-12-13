@@ -1954,40 +1954,8 @@ input[type="checkbox"] {
   color: var(--muted);
   font-size: 13px;
 }
-.shopping-categories {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 22px;
-  align-items: start;
-}
-.shopping-category {
-  padding: 21px 23px 10px;
-}
-.category-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.category-emoji {
-  font-size: 22px;
-}
-.category-heading h3 {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.count-badge {
-  font-size: 12px;
-  min-width: 21px;
-  height: 21px;
-  border-radius: 5px;
-  background: var(--accent-soft);
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: auto;
+.shopping-list {
+  padding: 6px 23px;
 }
 .shopping-item {
   display: flex;
@@ -3395,14 +3363,11 @@ input[type="checkbox"] {
     font-size: 13px;
     padding: 9px 12px;
   }
-  .shopping-category {
-    padding: 18px 17px 8px;
+  .shopping-list {
+    padding: 4px 17px;
   }
   .shopping-item-name {
     font-size: 13px;
-  }
-  .shopping-categories {
-    gap: 16px;
   }
   .chore-columns {
     gap: 17px;
@@ -3755,16 +3720,10 @@ input[type="checkbox"] {
   .quick-add-form > input {
     font-size: 13px;
   }
-  .shopping-category {
-    padding: 18px;
-  }
-  .shopping-categories {
-    gap: 17px;
+  .shopping-list {
+    padding: 4px 18px;
   }
   .shopping-item-name {
-    font-size: 13px;
-  }
-  .category-heading h3 {
     font-size: 13px;
   }
   .chore-column-heading {
@@ -4147,15 +4106,8 @@ input[type="checkbox"] {
   .quick-add-form .button {
     font-size: 13px;
   }
-  .shopping-categories {
-    grid-template-columns: 1fr;
-    gap: 17px;
-  }
-  .shopping-category {
-    padding: 19px 21px 8px;
-  }
-  .category-heading h3 {
-    font-size: 13px;
+  .shopping-list {
+    padding: 4px 21px;
   }
   .shopping-item-name {
     font-size: 13px;
@@ -4373,8 +4325,9 @@ input[type="checkbox"] {
     break-inside: avoid;
     box-shadow: none;
   }
-  .shopping-categories {
-    grid-template-columns: 1fr 1fr;
+  /* One long list, so let it run across pages. */
+  .shopping-list {
+    break-inside: auto;
   }
   .check-button {
     border: 1px solid #777;
@@ -5564,7 +5517,6 @@ input[type="checkbox"] {
   font-size: 14px;
   margin-top: 9px;
 }
-.category-heading h3,
 .chore-column-heading h3 {
   font-size: 15px;
 }
@@ -5594,7 +5546,7 @@ input[type="checkbox"] {
   .chore-task {
     min-height: 52px;
   }
-  /* Quick add: type, tap Add; the guessed aisle sits underneath. */
+  /* Quick add: type, tap Add. */
   .quick-add-form {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

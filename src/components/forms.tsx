@@ -10,7 +10,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  categories,
   colors,
   dateKey,
   daysBetween,
@@ -39,6 +38,7 @@ import {
 } from "@/lib/data";
 import { eventConflicts } from "@/lib/event-conflicts";
 import { lineItems } from "@/lib/planning";
+import { guessAisle } from "@/lib/shopping";
 import { usePlanner } from "./planner-provider";
 import { Avatar, Field, FormActions, Modal } from "./ui";
 import { PlaceInput } from "./place-input";
@@ -316,7 +316,10 @@ export function EditorModal({
           id,
           name: get("name"),
           quantity: get("quantity"),
-          category: get("category"),
+          category:
+            editor.item?.category ??
+            guessAisle(get("name"), data.shopping) ??
+            "Other",
           done: editor.item?.done ?? false,
         });
         success = await apply({
@@ -871,26 +874,14 @@ export function EditorModal({
                   autoFocus
                 />
               </Field>
-              <div className="form-grid">
-                <Field label="How much?">
-                  <input
-                    name="quantity"
-                    placeholder="e.g. 1 punnet"
-                    defaultValue={editor.item?.quantity}
-                    maxLength={50}
-                  />
-                </Field>
-                <Field label="Aisle">
-                  <select
-                    name="category"
-                    defaultValue={editor.item?.category ?? "Produce"}
-                  >
-                    {categories.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
+              <Field label="How much?">
+                <input
+                  name="quantity"
+                  placeholder="e.g. 1 punnet"
+                  defaultValue={editor.item?.quantity}
+                  maxLength={50}
+                />
+              </Field>
             </>
           )}
           {editor.kind === "note" && (

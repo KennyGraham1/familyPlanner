@@ -15,13 +15,7 @@ import {
   Sparkles,
   StickyNote,
 } from "lucide-react";
-import {
-  categories,
-  choreRepeatLabels,
-  dateKey,
-  formatDate,
-  uid,
-} from "@/lib/data";
+import { choreRepeatLabels, dateKey, formatDate, uid } from "@/lib/data";
 import { guessAisle } from "@/lib/shopping";
 import { matchScore } from "@/lib/text-search";
 import { downloadFile } from "@/lib/download";
@@ -33,27 +27,19 @@ import type { ViewProps } from "./overview";
 export function Shopping({ open }: ViewProps) {
   const { data, apply, applyWithUndo, notify, toggleShopping } = usePlanner();
   const [name, setName] = useState("");
-  const [category, setCategory] =
-    useState<(typeof categories)[number]>("Produce");
-  // The aisle follows what's typed until someone picks one themselves.
-  const [aisleChosen, setAisleChosen] = useState(false);
-  function changeName(next: string) {
-    setName(next);
-    if (aisleChosen) return;
-    const guess = guessAisle(next, data.shopping);
-    if (guess) setCategory(guess);
-    else if (next.trim().length >= 3) setCategory("Other");
-  }
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All items");
   const done = data.shopping.filter((i) => i.done).length;
-  const visible = data.shopping.filter(
-    (i) =>
-      matchScore(i.name, i.category, search) > 0 &&
-      (filter === "All items" ||
-        (filter === "To buy" && !i.done) ||
-        (filter === "In the bag" && i.done)),
-  );
+  // One list: still to buy first, then what's in the bag.
+  const visible = data.shopping
+    .filter(
+      (i) =>
+        matchScore(i.name, i.quantity, search) > 0 &&
+        (filter === "All items" ||
+          (filter === "To buy" && !i.done) ||
+          (filter === "In the bag" && i.done)),
+    )
+    .sort((a, b) => Number(a.done) - Number(b.done));
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
@@ -61,13 +47,13 @@ export function Shopping({ open }: ViewProps) {
       id: uid(),
       name: name.trim(),
       quantity: "",
-      category,
+      // Not shown, but kept so the data stays valid.
+      category: guessAisle(name, data.shopping) ?? "Other",
       done: false,
     };
     if (await apply({ collection: "shopping", action: "upsert", value })) {
       setName("");
-      setAisleChosen(false);
-      notify(`${value.name} added to ${category}.`);
+      notify(`${value.name} added to the list.`);
     }
   }
   async function clearBought() {
@@ -82,15 +68,10 @@ export function Shopping({ open }: ViewProps) {
     );
   }
   function exportList() {
-    const content = categories
-      .map((c) => {
-        const items = data.shopping.filter((i) => i.category === c && !i.done);
-        return items.length
-          ? `${c.toUpperCase()}\n${items.map((i) => `☐ ${i.name}${i.quantity ? " — " + i.quantity : ""}`).join("\n")}`
-          : "";
-      })
-      .filter(Boolean)
-      .join("\n\n");
+    const content = data.shopping
+      .filter((i) => !i.done)
+      .map((i) => `☐ ${i.name}${i.quantity ? " — " + i.quantity : ""}`)
+      .join("\n");
     downloadFile(
       "kinfolk-shopping.txt",
       `${data.settings.familyName} — Shopping list\n\n${content}`,
@@ -107,24 +88,12 @@ export function Shopping({ open }: ViewProps) {
           aria-label="New shopping item"
           placeholder="Add an item…"
           value={name}
-          onChange={(e) => changeName(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           maxLength={150}
           enterKeyHint="done"
           autoComplete="off"
           required
         />
-        <select
-          aria-label="Shopping aisle"
-          value={category}
-          onChange={(e) => {
-            setAisleChosen(true);
-            setCategory(e.target.value as typeof category);
-          }}
-        >
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
         <button className="button primary" type="submit">
           Add item <Plus size={16} />
         </button>
@@ -170,63 +139,39 @@ export function Shopping({ open }: ViewProps) {
           )}
         </div>
       </div>
-      <div className="shopping-categories">
-        {categories.map((c) => {
-          const items = visible
-            .filter((i) => i.category === c)
-            .sort((a, b) => Number(a.done) - Number(b.done));
-          return items.length ? (
-            <section className="card shopping-category" key={c}>
-              <div className="category-heading">
-                <span className="category-emoji">
-                  {
-                    {
-                      Produce: "🥑",
-                      "Dairy & eggs": "🥛",
-                      "Meat & fish": "🐟",
-                      Bakery: "🥖",
-                      Pantry: "🫙",
-                      Household: "🧽",
-                      Other: "🛍️",
-                    }[c]
-                  }
-                </span>
-                <h3>{c}</h3>
-                <span className="count-badge">{items.length}</span>
-              </div>
-              {items.map((item) => (
-                <div
-                  className={`shopping-item ${item.done ? "is-done" : ""}`}
-                  key={item.id}
-                >
-                  <CheckButton
-                    done={item.done}
-                    label={`Bought ${item.name}`}
-                    onClick={() => void toggleShopping(item.id)}
-                  />
-                  {/* A bigger target for ticking off; the checkbox is the accessible control. */}
-                  <button
-                    className="shopping-item-name"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onClick={() => void toggleShopping(item.id)}
-                  >
-                    {item.name}
-                    <small>{item.quantity}</small>
-                  </button>
-                  <button
-                    className="icon-button small row-edit"
-                    aria-label={`Edit ${item.name}`}
-                    onClick={() => open({ kind: "shopping", item })}
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
-                </div>
-              ))}
-            </section>
-          ) : null;
-        })}
-      </div>
+      {visible.length > 0 && (
+        <section className="card shopping-list">
+          {visible.map((item) => (
+            <div
+              className={`shopping-item ${item.done ? "is-done" : ""}`}
+              key={item.id}
+            >
+              <CheckButton
+                done={item.done}
+                label={`Bought ${item.name}`}
+                onClick={() => void toggleShopping(item.id)}
+              />
+              {/* A bigger target for ticking off; the checkbox is the accessible control. */}
+              <button
+                className="shopping-item-name"
+                tabIndex={-1}
+                aria-hidden="true"
+                onClick={() => void toggleShopping(item.id)}
+              >
+                {item.name}
+                <small>{item.quantity}</small>
+              </button>
+              <button
+                className="icon-button small row-edit"
+                aria-label={`Edit ${item.name}`}
+                onClick={() => open({ kind: "shopping", item })}
+              >
+                <MoreHorizontal size={18} />
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {!visible.length && (
         <EmptyState
           icon={ShoppingBasket}
