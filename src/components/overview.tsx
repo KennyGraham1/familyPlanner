@@ -23,17 +23,21 @@ import {
   eventsOn,
   formatDate,
   formatTime,
+  fromKey,
+  shiftDate,
   isMultiDay,
   nextUp,
   occurrenceLabel,
   allRecipes,
   startOfWeek,
   type FamilyEvent,
+  type Meal,
   type Recipe,
 } from "@/lib/data";
 import { directionsUrl } from "@/lib/places";
-import { cheer, setChoreDone } from "@/lib/chores";
+import { cheer, choresForDay, setChoreDone } from "@/lib/chores";
 import { EventResponsibilities } from "./event-tools";
+import { useMealPicker } from "./meals";
 import { InstallCard } from "./install-card";
 import { usePlanner } from "./planner-provider";
 import {
@@ -55,7 +59,7 @@ export type View =
   | "settings"
   | "tools";
 export type ViewProps = {
-  navigate: (view: View) => void;
+  navigate: (view: View, day?: string, slot?: Meal["slot"]) => void;
   open: (editor: Editor) => void;
   openRecipe: (recipe: Recipe) => void;
 };
@@ -101,8 +105,13 @@ export function EventRow({
 function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(timer);
+    const refresh = () => setNow(new Date());
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
   return now;
 }
@@ -112,17 +121,24 @@ function countdown(minutes: number) {
   const rest = minutes % 60;
   return `in ${hours} h${rest ? ` ${rest} min` : ""}`;
 }
-function UpNext({ open }: Pick<ViewProps, "open">) {
+function UpNext({
+  open,
+  now,
+  selectedDay,
+}: Pick<ViewProps, "open"> & { now: Date; selectedDay: string }) {
   const { data } = usePlanner();
-  const now = useNow();
   const next = nextUp(data, now);
   if (!next)
     return (
       <div className="up-next empty">
         <span className="up-next-label">Up next</span>
         <strong>Nothing planned for the next two weeks</strong>
-        <button className="text-button" onClick={() => open({ kind: "event" })}>
+        <button
+          className="text-button"
+          onClick={() => open({ kind: "event", date: selectedDay })}
+        >
           <Plus size={14} /> Add an event
+          {selectedDay !== dateKey(now) && ` on ${formatDate(selectedDay)}`}
         </button>
       </div>
     );
@@ -131,8 +147,8 @@ function UpNext({ open }: Pick<ViewProps, "open">) {
   const tomorrow = dateKey(addDays(now, 1));
   const when = ongoing
     ? event.allDay || isMultiDay(event)
-      ? "Happening now"
-      : `Happening now · until ${formatTime(event.end)}`
+      ? occurrenceLabel(event, day)
+      : `Until ${formatTime(event.end)}`
     : minutesUntil !== null
       ? `${formatTime(event.start)} · ${countdown(minutesUntil)}`
       : `${day === tomorrow ? "Tomorrow" : formatDate(day, { weekday: "long", day: "numeric", month: "short" })} · ${occurrenceLabel(event, day)}`;
@@ -140,7 +156,7 @@ function UpNext({ open }: Pick<ViewProps, "open">) {
     <div className={`up-next ${ongoing ? "ongoing" : ""}`}>
       <button
         className="up-next-main"
-        onClick={() => open({ kind: "event", item: event })}
+        onClick={() => open({ kind: "event", item: event, day })}
       >
         <span className="up-next-label">
           {ongoing ? "Happening now" : "Up next"}
@@ -171,29 +187,317 @@ function UpNext({ open }: Pick<ViewProps, "open">) {
     </div>
   );
 }
-export function Overview({ navigate, open, openRecipe }: ViewProps) {
-  const { data, apply, applyWithUndo, toggleShopping, currentMemberId } =
-    usePlanner();
-  const recipes = allRecipes(data);
-  const [selectedDay, setSelectedDay] = useState(dateKey(new Date()));
-  const [week, setWeek] = useState(
-    startOfWeek(new Date(), data.settings.weekStartsMonday),
+export type DaySelection = {
+  day?: string;
+  selectDay: (day?: string) => void;
+};
+
+function WeekPicker({
+  selectedDay,
+  today,
+  selectDay,
+}: {
+  selectedDay: string;
+  today: string;
+  selectDay: DaySelection["selectDay"];
+}) {
+  const { data } = usePlanner();
+  const start = startOfWeek(
+    fromKey(selectedDay),
+    data.settings.weekStartsMonday,
   );
-  const today = dateKey(new Date());
+  const choose = (key: string) => selectDay(key === today ? undefined : key);
+  return (
+    <section className="card week-picker" aria-label="Choose a day">
+      <div className="week-label">
+        <h2 aria-live="polite" aria-atomic="true">
+          {selectedDay === today
+            ? "Today"
+            : formatDate(selectedDay, { weekday: "long" })}
+          <span>
+            {formatDate(selectedDay, {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </span>
+        </h2>
+        {selectedDay !== today && (
+          <button className="text-button" onClick={() => selectDay()}>
+            Back to today
+          </button>
+        )}
+      </div>
+      <button
+        className="icon-button"
+        aria-label="Previous week"
+        onClick={() => choose(shiftDate(selectedDay, -7))}
+      >
+        <ChevronLeft size={18} />
+      </button>
+      <div className="week-strip">
+        {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((date) => {
+          const key = dateKey(date);
+          const count = eventsOn(data, key).length;
+          return (
+            <button
+              key={key}
+              aria-pressed={key === selectedDay}
+              aria-current={key === today ? "date" : undefined}
+              aria-label={`${formatDate(date, { dateStyle: "full" })}, ${count} ${count === 1 ? "event" : "events"}`}
+              onClick={() => choose(key)}
+            >
+              <small>{formatDate(date, { weekday: "short" })}</small>
+              <strong>{date.getDate()}</strong>
+              <span className="day-dots" aria-hidden="true">
+                {Array.from({ length: Math.min(count, 3) }, (_, i) => (
+                  <i key={i} />
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        className="icon-button"
+        aria-label="Next week"
+        onClick={() => choose(shiftDate(selectedDay, 7))}
+      >
+        <ChevronRight size={18} />
+      </button>
+    </section>
+  );
+}
+
+function DayMeals({
+  day,
+  navigate,
+}: Pick<ViewProps, "navigate"> & { day: string }) {
+  const { data } = usePlanner();
+  const [slot, setSlot] = useState<Meal["slot"]>("Dinner");
+  const { openMeal, picker } = useMealPicker(slot);
+  const meals = data.meals.filter((m) => m.date === day);
+  const meal = meals.find((m) => m.slot === slot);
+  const recipe = allRecipes(data).find((r) => r.id === meal?.recipeId);
+  const viewRecipe = () => openMeal(day, recipe);
+  return (
+    <section className="card dinner-card">
+      <SectionHeader
+        icon={Utensils}
+        title={`Meals · ${formatDate(day)}`}
+        action="Meal plan"
+        onAction={() => navigate("meals", day, slot)}
+      />
+      <div
+        className="segmented-control meal-slots"
+        role="group"
+        aria-label="Meal"
+      >
+        {(["Breakfast", "Lunch", "Dinner"] as const).map((name) => {
+          const planned = meals.some((m) => m.slot === name);
+          return (
+            <button
+              key={name}
+              className={slot === name ? "active" : ""}
+              aria-pressed={slot === name}
+              onClick={() => setSlot(name)}
+            >
+              {name}
+              {planned && <Check size={14} aria-label="Planned" />}
+            </button>
+          );
+        })}
+      </div>
+      {recipe ? (
+        <>
+          <button className="dinner-photo" onClick={viewRecipe}>
+            <img src={recipe.image} alt={recipe.name} />
+          </button>
+          <div className="dinner-detail">
+            <h3>{recipe.name}</h3>
+            <div className="recipe-meta">
+              <span>
+                <Clock3 size={14} />
+                {recipe.time} min
+              </span>
+              <span>
+                <Users size={14} />
+                Serves {meal?.servings ?? recipe.servings}
+              </span>
+              <span className="diet-tag">{recipe.category}</span>
+            </div>
+            <div className="meal-actions">
+              <button className="button soft-purple" onClick={viewRecipe}>
+                View recipe <ArrowRight size={16} />
+              </button>
+              <button
+                className="button secondary"
+                onClick={() => openMeal(day)}
+              >
+                Swap meal
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <EmptyState
+          icon={meal?.note ? StickyNote : Utensils}
+          title={meal?.note ?? `No ${slot.toLowerCase()} planned`}
+          text={
+            meal?.note
+              ? `${slot} · ${formatDate(day)}`
+              : `Choose a recipe or add a note for ${formatDate(day)}.`
+          }
+          action={
+            <button className="button primary" onClick={() => openMeal(day)}>
+              {meal?.note ? "Change meal" : `Plan ${slot.toLowerCase()}`}
+            </button>
+          }
+        />
+      )}
+      {picker}
+    </section>
+  );
+}
+
+function DayChores({
+  selectedDay,
+  today,
+  navigate,
+  open,
+}: Pick<ViewProps, "navigate" | "open"> & {
+  selectedDay: string;
+  today: string;
+}) {
+  const { data, apply, applyWithUndo } = usePlanner();
+  const [expanded, setExpanded] = useState(false);
+  const tasks = choresForDay(data.tasks, selectedDay, today);
+  const done = tasks.filter((t) => t.done).length;
+  return (
+    <section className="card chores-preview">
+      <SectionHeader
+        icon={CheckSquare}
+        title={
+          selectedDay === today
+            ? "Today’s chores"
+            : `Chores · ${formatDate(selectedDay)}`
+        }
+        action="All chores"
+        onAction={() => navigate("chores")}
+      />
+      {tasks.length === 0 ? (
+        <p className="no-chores">No chores due on {formatDate(selectedDay)}.</p>
+      ) : (
+        <>
+          <div className="chore-progress">
+            {done === tasks.length ? (
+              <span className="all-done">
+                <PartyPopper size={16} /> All done. Nice work, everyone!
+              </span>
+            ) : (
+              <strong>
+                {done}/{tasks.length} done
+              </strong>
+            )}
+          </div>
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-label="Completed chores"
+            aria-valuenow={done}
+            aria-valuemin={0}
+            aria-valuemax={tasks.length}
+          >
+            <span
+              style={{
+                width: `${(done / tasks.length) * 100}%`,
+              }}
+            />
+          </div>
+          <div className="task-list">
+            {tasks.slice(0, expanded ? tasks.length : 5).map((task) => (
+              <div
+                className={`task-row ${task.done ? "is-done" : ""}`}
+                key={task.id}
+              >
+                <CheckButton
+                  done={task.done}
+                  label={`Complete ${task.title}`}
+                  onClick={() =>
+                    void (task.done
+                      ? apply(setChoreDone(task.id, false))
+                      : applyWithUndo(
+                          setChoreDone(task.id, true),
+                          cheer(
+                            tasks,
+                            task,
+                            data.members.find((m) => m.id === task.memberId)
+                              ?.name ?? "everyone",
+                          ),
+                        ))
+                  }
+                />
+                <button
+                  className="task-title"
+                  onClick={() => open({ kind: "task", item: task })}
+                >
+                  {task.title}
+                  {!task.done && task.due < today && (
+                    <small>Overdue · {formatDate(task.due)}</small>
+                  )}
+                  {!task.done &&
+                    task.priority === "high" &&
+                    task.due >= today && <small>Important</small>}
+                </button>
+                <Avatar
+                  member={data.members.find((m) => m.id === task.memberId)}
+                  small
+                />
+              </div>
+            ))}
+          </div>
+          {tasks.length > 5 && (
+            <button
+              className="text-button more-chores"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Show fewer chores" : `Show ${tasks.length - 5} more`}
+            </button>
+          )}
+        </>
+      )}
+      <button
+        className="add-subtle"
+        onClick={() => open({ kind: "task", date: selectedDay })}
+      >
+        <Plus size={16} /> Add a chore
+      </button>
+    </section>
+  );
+}
+
+export function Overview({
+  navigate,
+  open,
+  day,
+  selectDay,
+}: ViewProps & DaySelection) {
+  const { data, toggleShopping, currentMemberId } = usePlanner();
+  const now = useNow();
+  const today = dateKey(now);
+  const selectedDay = day ?? today;
   const current =
     data.members.find((m) => m.id === currentMemberId) ?? data.members[0];
   const todayEvents = eventsOn(data, today);
-  const selectedEvents = eventsOn(data, selectedDay);
-  const todayTasks = data.tasks.filter((t) => t.due <= today);
-  const remainingTasks = todayTasks.filter((t) => !t.done);
+  const selectedEvents =
+    selectedDay === today ? todayEvents : eventsOn(data, selectedDay);
+  const remainingTasks = data.tasks.filter((t) => t.due <= today && !t.done);
   const remainingShopping = data.shopping.filter((i) => !i.done);
-  const meal = data.meals.find((m) => m.date === today && m.slot === "Dinner");
-  const dinner = recipes.find((r) => r.id === meal?.recipeId);
-  const done = todayTasks.filter((t) => t.done).length;
   const greeting =
-    new Date().getHours() < 12
+    now.getHours() < 12
       ? "Good morning"
-      : new Date().getHours() < 17
+      : now.getHours() < 17
         ? "Good afternoon"
         : "Good evening";
   const note = [...data.notes].sort(
@@ -207,7 +511,7 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
         <div className="welcome-copy">
           <span className="date-eyebrow">
             <span className="status-dot" />
-            {formatDate(new Date(), {
+            {formatDate(now, {
               weekday: "long",
               month: "long",
               day: "numeric",
@@ -223,22 +527,24 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
             <button onClick={() => navigate("calendar")}>
               <CalendarDays size={15} />
               <strong>{todayEvents.length}</strong>{" "}
-              {todayEvents.length === 1 ? "event" : "events"} today
+              <span>{todayEvents.length === 1 ? "event" : "events"} today</span>
             </button>
             <button onClick={() => navigate("chores")}>
               <CheckSquare size={15} />
               <strong>{remainingTasks.length}</strong>{" "}
-              {remainingTasks.length === 1 ? "chore" : "chores"} due
+              <span>
+                {remainingTasks.length === 1 ? "chore" : "chores"} due
+              </span>
             </button>
             <button onClick={() => navigate("shopping")}>
               <ShoppingBasket size={15} />
-              <strong>{remainingShopping.length}</strong> to buy
+              <strong>{remainingShopping.length}</strong> <span>to buy</span>
             </button>
           </div>
-          <UpNext open={open} />
+          <UpNext open={open} now={now} selectedDay={selectedDay} />
           <button
             className="button primary heading-action"
-            onClick={() => open({ kind: "quick" })}
+            onClick={() => open({ kind: "quick", date: selectedDay })}
           >
             <Plus size={17} /> Add something
           </button>
@@ -252,61 +558,19 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
         </div>
       </section>
       <InstallCard />
+      <WeekPicker
+        selectedDay={selectedDay}
+        today={today}
+        selectDay={selectDay}
+      />
       <div className="dashboard-grid">
         <section className="card schedule-card">
           <SectionHeader
             icon={CalendarDays}
-            title="What’s happening"
+            title="Schedule"
             action="View calendar"
-            onAction={() => navigate("calendar")}
+            onAction={() => navigate("calendar", selectedDay)}
           />
-          <div className="week-label">
-            <span>
-              {formatDate(addDays(week, 3), { month: "long", year: "numeric" })}
-            </span>
-            <div>
-              <button
-                className="icon-button small"
-                aria-label="Previous week"
-                onClick={() => setWeek(addDays(week, -7))}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                className="icon-button small"
-                aria-label="Next week"
-                onClick={() => setWeek(addDays(week, 7))}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-          <div className="week-strip">
-            {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => {
-              const key = dateKey(d);
-              return (
-                <button
-                  className={`${key === selectedDay ? "selected" : ""} ${key === today ? "is-today" : ""}`}
-                  onClick={() => setSelectedDay(key)}
-                  key={key}
-                >
-                  <small>{formatDate(d, { weekday: "short" })}</small>
-                  <strong>{d.getDate()}</strong>
-                  <span
-                    className={
-                      eventsOn(data, key).length ? "day-dot active" : "day-dot"
-                    }
-                  />
-                </button>
-              );
-            })}
-          </div>
-          <div className="agenda-label">
-            {selectedDay === today
-              ? "TODAY"
-              : formatDate(selectedDay, { weekday: "long" }).toUpperCase()}
-            <span>{selectedEvents.length} events</span>
-          </div>
           <div className="event-list">
             {selectedEvents.length ? (
               selectedEvents.map((event) => (
@@ -314,14 +578,16 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
                   key={event.id}
                   event={event}
                   day={selectedDay}
-                  onClick={() => open({ kind: "event", item: event })}
+                  onClick={() =>
+                    open({ kind: "event", item: event, day: selectedDay })
+                  }
                 />
               ))
             ) : (
               <EmptyState
                 icon={CalendarDays}
-                title="Nothing planned"
-                text="No events on this day."
+                title="No events planned"
+                text={`Your calendar is clear for ${formatDate(selectedDay)}.`}
               />
             )}
           </div>
@@ -332,128 +598,14 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
             <Plus size={16} /> Add an event
           </button>
         </section>
-        <section className="card dinner-card">
-          <SectionHeader
-            icon={Utensils}
-            title="What’s for dinner?"
-            action="Meal plan"
-            onAction={() => navigate("meals")}
-          />
-          {dinner ? (
-            <>
-              <button
-                className="dinner-photo"
-                onClick={() => openRecipe(dinner)}
-              >
-                <img src={dinner.image} alt={dinner.name} />
-              </button>
-              <div className="dinner-detail">
-                <div>
-                  <span className="mini-label">TONIGHT</span>
-                  <h3>{dinner.name}</h3>
-                  <p>{dinner.subtitle}</p>
-                  <div className="recipe-meta">
-                    <span>
-                      <Clock3 size={14} />
-                      {dinner.time} min
-                    </span>
-                    <span>
-                      <Users size={14} />
-                      Serves {dinner.servings}
-                    </span>
-                    <span className="diet-tag">{dinner.category}</span>
-                  </div>
-                </div>
-                <button
-                  className="button soft-purple full-width"
-                  onClick={() => openRecipe(dinner)}
-                >
-                  View recipe <ArrowRight size={16} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <EmptyState
-              icon={Utensils}
-              title="No dinner planned"
-              text="Pick a recipe for tonight."
-              action={
-                <button
-                  className="button primary"
-                  onClick={() => navigate("meals")}
-                >
-                  Plan dinner
-                </button>
-              }
-            />
-          )}
-        </section>
-        <section className="card chores-preview">
-          <SectionHeader
-            icon={CheckSquare}
-            title="Today’s chores"
-            action="All chores"
-            onAction={() => navigate("chores")}
-          />
-          <div className="chore-progress">
-            {todayTasks.length > 0 && done === todayTasks.length ? (
-              <span className="all-done">
-                <PartyPopper size={16} /> All done for today. Nice work,
-                everyone!
-              </span>
-            ) : (
-              <strong>
-                {done}/{todayTasks.length} done
-              </strong>
-            )}
-          </div>
-          <div className="progress-track">
-            <span
-              style={{
-                width: `${todayTasks.length ? (done / todayTasks.length) * 100 : 0}%`,
-              }}
-            />
-          </div>
-          <div className="task-list">
-            {todayTasks.slice(0, 5).map((task) => (
-              <div
-                className={`task-row ${task.done ? "is-done" : ""}`}
-                key={task.id}
-              >
-                <CheckButton
-                  done={task.done}
-                  label={`Complete ${task.title}`}
-                  onClick={() =>
-                    void (task.done
-                      ? apply(setChoreDone(task.id, false))
-                      : applyWithUndo(
-                          setChoreDone(task.id, true),
-                          cheer(
-                            todayTasks,
-                            task,
-                            data.members.find((m) => m.id === task.memberId)
-                              ?.name ?? "everyone",
-                          ),
-                        ))
-                  }
-                />
-                <button
-                  className="task-title"
-                  onClick={() => open({ kind: "task", item: task })}
-                >
-                  {task.title}
-                </button>
-                <Avatar
-                  member={data.members.find((m) => m.id === task.memberId)}
-                  small
-                />
-              </div>
-            ))}
-          </div>
-          <button className="add-subtle" onClick={() => open({ kind: "task" })}>
-            <Plus size={16} /> Add a chore
-          </button>
-        </section>
+        <DayMeals day={selectedDay} navigate={navigate} />
+        <DayChores
+          key={selectedDay}
+          selectedDay={selectedDay}
+          today={today}
+          navigate={navigate}
+          open={open}
+        />
         <section className="card shopping-preview">
           <SectionHeader
             icon={ShoppingBasket}
@@ -480,7 +632,10 @@ export function Overview({ navigate, open, openRecipe }: ViewProps) {
             )}
           </div>
           <div className="shopping-preview-footer">
-            <span>{remainingShopping.length} items to pick up</span>
+            <span>
+              {remainingShopping.length}{" "}
+              {remainingShopping.length === 1 ? "item" : "items"} to pick up
+            </span>
             <button
               className="text-button"
               onClick={() => open({ kind: "shopping" })}

@@ -26,6 +26,90 @@ test.beforeEach(async ({ page }) => {
 });
 const saved = (page: Page) =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), storage);
+
+test("dashboard weeks move the selected date, agenda and add forms together", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/#overview");
+  const picker = page.getByRole("region", { name: "Choose a day" });
+  const schedule = page.locator(".schedule-card");
+  const chores = page.locator(".chores-preview");
+  const dialog = page.getByRole("dialog");
+  await picker.getByRole("button", { name: /28 October/ }).click();
+  await expect(schedule).toContainText("Coffee & catch-up");
+  await expect(chores).toContainText("Return library books");
+  await picker.getByRole("button", { name: "Next week" }).click();
+  await expect(
+    picker.getByRole("button", { pressed: true }),
+  ).toHaveAccessibleName(/4 November 2026/);
+  await expect(schedule).not.toContainText("Coffee & catch-up");
+  await expect(chores).not.toContainText("Return library books");
+  await schedule.getByRole("button", { name: "Add an event" }).click();
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue(
+    "2026-11-04",
+  );
+  await page.keyboard.press("Escape");
+  await page
+    .locator(isMobile ? ".fab" : ".welcome-copy .heading-action")
+    .click();
+  await dialog.getByRole("button", { name: /A chore/ }).click();
+  await expect(dialog.getByLabel("Due date")).toHaveValue("2026-11-04");
+  await dialog.getByLabel("What needs doing?").fill("Bring in the washing");
+  await dialog.getByRole("button", { name: "Add chore", exact: true }).click();
+  await expect(chores).toContainText("Bring in the washing");
+  await picker.getByRole("button", { name: "Back to today" }).click();
+  await expect(schedule).toContainText("School drop-off");
+  await expect(chores).not.toContainText("Bring in the washing");
+  await picker.getByRole("button", { name: "Next week" }).click();
+  await schedule.getByRole("button", { name: /Football practice/ }).click();
+  await expect(dialog.getByLabel("Occurrence date")).toHaveValue("2026-11-02");
+  await page.keyboard.press("Escape");
+  await schedule.getByRole("button", { name: "View calendar" }).click();
+  await expect(
+    page.getByRole("button", { name: "Add event on 4 Nov", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add an event", exact: true }).click();
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue(
+    "2026-11-02",
+  );
+});
+
+test("dashboard meals keep their day, slot, note and saved servings", async ({
+  page,
+}) => {
+  await page.goto("/#overview");
+  const meals = page.locator(".dinner-card");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(meals).toContainText("Fluffy weekend pancakes");
+  await meals.getByRole("button", { name: "Lunch" }).click();
+  await meals.getByRole("button", { name: "Plan lunch" }).click();
+  await dialog.getByLabel("Meal note").fill("Picnic by the lake");
+  await dialog.getByRole("button", { name: "Save meal note" }).click();
+  await expect(meals).toContainText("Picnic by the lake");
+  await meals.getByRole("button", { name: "Change meal" }).click();
+  await expect(dialog.getByLabel("Meal note")).toHaveValue(
+    "Picnic by the lake",
+  );
+  await dialog
+    .getByLabel("Search meals for this day")
+    .fill("creamy tomato pasta");
+  await dialog.getByRole("button", { name: /Creamy tomato pasta/ }).click();
+  await expect(dialog.getByLabel("Which day?")).toHaveValue("2026-10-19");
+  await expect(dialog.getByLabel("Which meal?")).toHaveValue("Lunch");
+  await dialog.getByLabel("Servings", { exact: true }).fill("6");
+  await dialog.getByRole("button", { name: "Add to meal plan" }).click();
+  await expect(meals).toContainText("Serves 6");
+  await meals.getByRole("button", { name: "View recipe" }).click();
+  await expect(dialog.getByLabel("Servings", { exact: true })).toHaveValue("6");
+  await page.keyboard.press("Escape");
+  await meals.getByRole("button", { name: "Meal plan" }).click();
+  await expect(page.locator(".planned-meal")).toContainText(
+    "Creamy tomato pasta",
+  );
+});
+
 test("favourite recipes persist, cooking servings scale and meal weeks can be reused", async ({
   page,
 }) => {

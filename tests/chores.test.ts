@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   cheer,
+  choresForDay,
   completeChore,
   nextDue,
   reopenChore,
@@ -16,6 +17,48 @@ import {
   removeMemberChanges,
   type Task,
 } from "../src/lib/data";
+
+describe("dashboard chores", () => {
+  const today = "2026-10-05";
+  const yesterday = "2026-10-04";
+  const sample = createSeed(fromKey(today)).tasks[1];
+  const tasks: Task[] = [
+    {
+      ...sample,
+      id: "previous",
+      due: yesterday,
+      done: true,
+      doneAt: fromKey(yesterday).toISOString(),
+    },
+    { ...sample, id: "legacy", due: yesterday, done: true },
+    {
+      ...sample,
+      id: "late",
+      due: yesterday,
+      done: true,
+      doneAt: fromKey(today).toISOString(),
+    },
+    { ...sample, id: "normal" },
+    { ...sample, id: "tomorrow", due: "2026-10-06" },
+    { ...sample, id: "important", priority: "high" },
+    { ...sample, id: "overdue", due: yesterday },
+  ];
+
+  it("puts outstanding work first and counts a late completion for today only", () => {
+    assert.deepEqual(
+      choresForDay(tasks, today, today).map((t) => t.id),
+      ["overdue", "important", "normal", "late"],
+    );
+    assert.equal(tasks[0].id, "previous");
+  });
+  it("shows only the chosen date's chores when browsing other days", () => {
+    assert.deepEqual(
+      choresForDay(tasks, "2026-10-06", today).map((t) => t.id),
+      ["tomorrow"],
+    );
+    assert.equal(choresForDay(tasks, yesterday, today).length, 4);
+  });
+});
 
 describe("thanking people for chores", () => {
   const tasks = [

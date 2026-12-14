@@ -820,85 +820,119 @@ input[type="checkbox"] {
 .shopping-preview {
   padding: 23px 24px 0;
 }
-.week-label {
-  display: flex;
+.week-picker {
+  display: grid;
+  grid-template-columns: 200px auto minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 21px;
+  padding: 13px 16px 13px 24px;
+  margin-bottom: 22px;
+}
+.week-label h2 {
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.week-label h2 span {
+  display: block;
   font-size: 13px;
   color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0;
 }
-.week-label > div {
-  display: flex;
-  gap: 7px;
+.week-label .text-button {
+  color: var(--accent);
+  font-weight: 650;
 }
 .week-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-  margin: 11px 0 21px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
 }
 .week-strip > button {
-  border-radius: 9px;
-  padding: 8px 4px 6px;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 7px;
-  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 7px 0;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: var(--muted);
 }
-.week-strip > button:hover {
-  background: var(--canvas-soft);
-}
-.week-strip > button.selected {
+.week-strip > button:hover,
+.week-strip > button[aria-current] {
   background: var(--accent-soft);
-  border-color: var(--accent-border);
   color: var(--accent-hover);
+}
+.week-strip > button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .week-strip small {
   font-size: 12px;
-  color: var(--muted);
 }
 .week-strip strong {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
+  font-size: 17px;
+  line-height: 1.25;
 }
-.week-strip .selected small {
-  color: var(--muted);
-}
-.day-dot {
-  height: 3px;
-  width: 3px;
-  border-radius: 50%;
-  display: block;
-}
-.day-dot.active {
-  background: var(--accent-border);
-}
-.week-strip .selected .day-dot {
-  background: var(--accent-border);
-}
-.agenda-label {
+.day-dots {
+  height: 4px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--muted);
-  letter-spacing: 1px;
+  gap: 3px;
+  color: var(--accent);
 }
-.agenda-label > span {
-  font-size: 10px;
-  background: var(--accent-soft);
-  color: var(--muted);
-  border-radius: 4px;
-  letter-spacing: 0;
-  padding: 2px 6px;
-  font-weight: 400;
+[aria-pressed="true"] > .day-dots {
+  color: inherit;
+}
+.day-dots i {
+  width: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (max-width: 1000px) {
+  .week-picker {
+    grid-template-columns: 1fr auto auto;
+    padding: 10px 14px 14px;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .week-label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-left: 4px;
+  }
+  .week-label h2 {
+    font-size: 16px;
+  }
+  .week-strip {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 3px;
+  }
+}
+@media (max-width: 430px) {
+  .week-picker {
+    padding-inline: 9px;
+    gap: 6px 0;
+  }
+  .week-label {
+    gap: 5px;
+    justify-content: space-between;
+  }
+  .week-label .text-button {
+    font-size: 12px;
+    white-space: normal;
+    max-width: 65px;
+  }
+  .week-label h2 span,
+  .week-strip small {
+    font-size: 11px;
+  }
+}
+.schedule-card {
+  display: flex;
+  flex-direction: column;
 }
 .event-list {
-  margin-top: 12px;
+  flex: 1;
 }
 .event-row {
   width: 100%;
@@ -993,7 +1027,46 @@ input[type="checkbox"] {
 }
 .dinner-card .section-header {
   padding: 23px 23px 0;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
+}
+.dinner-card .meal-slots {
+  display: flex;
+  margin: 0 5% 14px;
+}
+.meal-slots > button {
+  flex: 1;
+  padding-inline: 3px;
+}
+.meal-slots svg {
+  color: var(--accent);
+}
+.meal-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 10px;
+}
+.dinner-card .empty-state,
+.dinner-detail h3,
+.chores-preview .task-title,
+.welcome-copy h1,
+.up-next strong {
+  overflow-wrap: anywhere;
+}
+.chores-preview .task-title {
+  display: block;
+  min-width: 0;
+}
+.chores-preview .task-title small {
+  display: block;
+  color: var(--terracotta);
+  font-size: 12px;
+}
+.no-chores {
+  color: var(--muted);
+}
+.more-chores {
+  margin-top: 10px;
+  color: var(--accent);
 }
 .dinner-photo {
   width: calc(100% - 46px);
@@ -1029,11 +1102,6 @@ input[type="checkbox"] {
   letter-spacing: -0.4px;
   margin-top: 6px;
   font-weight: 650;
-}
-.dinner-detail p {
-  font-size: 13px;
-  color: var(--muted);
-  margin-top: 5px;
 }
 .recipe-meta {
   display: flex;
@@ -1077,8 +1145,8 @@ input[type="checkbox"] {
   align-items: center;
 }
 .chore-progress strong {
-  font-size: 10px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .progress-track {
@@ -3053,9 +3121,6 @@ input[type="checkbox"] {
   .dinner-detail h3 {
     font-size: 15px;
   }
-  .dinner-detail p {
-    font-size: 12px;
-  }
   .recipe-meta {
     gap: 9px;
     font-size: 10px;
@@ -3251,9 +3316,6 @@ input[type="checkbox"] {
     gap: 13px;
     min-height: 75px;
   }
-  .week-strip {
-    margin-bottom: 20px;
-  }
   .schedule-card {
     padding: 22px 23px 0;
   }
@@ -3269,9 +3331,6 @@ input[type="checkbox"] {
   }
   .dinner-detail h3 {
     font-size: 18px;
-  }
-  .dinner-detail p {
-    font-size: 13px;
   }
   .recipe-meta {
     font-size: 13px;
@@ -3843,21 +3902,6 @@ input[type="checkbox"] {
   .shopping-preview {
     padding: 20px 19px 0;
   }
-  .week-label {
-    margin-top: 16px;
-  }
-  .week-strip {
-    margin-top: 9px;
-  }
-  .week-strip > button {
-    padding: 9px 2px 7px;
-  }
-  .week-strip strong {
-    font-size: 13px;
-  }
-  .week-strip small {
-    font-size: 10px;
-  }
   .event-row {
     gap: 10px;
     min-height: 75px;
@@ -3902,9 +3946,6 @@ input[type="checkbox"] {
   }
   .dinner-detail h3 {
     font-size: 17px;
-  }
-  .dinner-detail p {
-    font-size: 13px;
   }
   .recipe-meta {
     font-size: 12px;
@@ -5174,27 +5215,59 @@ input[type="checkbox"] {
   }
 }
 @media (max-width: 760px) {
-  /* One swipeable row of shortcuts instead of a stack. */
-  .welcome-summary {
+  .welcome-copy h1 {
     max-width: none;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 6px;
-    margin-right: -18px;
-    padding-right: 18px;
-    scrollbar-width: none;
+    margin-top: 6px;
   }
-  .welcome-summary::-webkit-scrollbar {
-    display: none;
+  .welcome-copy .date-eyebrow {
+    font-size: 12px;
+  }
+  .welcome-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    max-width: none;
   }
   .welcome-summary > button {
-    flex-shrink: 0;
-    padding: 6px 11px;
-    font-size: 13px;
+    border-radius: 12px;
+    padding: 7px 2px;
+    justify-content: center;
+    gap: 3px 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    line-height: 1.2;
   }
-  .welcome-summary svg {
-    width: 14px;
-    height: 14px;
+  .welcome-summary strong {
+    font-size: 15px;
+  }
+  .welcome-summary > button > span {
+    width: 100%;
+  }
+  .dashboard-grid .section-header {
+    margin-bottom: 10px;
+  }
+  .dashboard-grid .section-header .text-button {
+    font-size: 12px;
+  }
+  .dashboard-grid .section-header h2 {
+    font-size: 15px;
+  }
+  .meal-slots > button {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .up-next {
+    padding: 12px;
+    gap: 5px;
+  }
+  .up-next-when,
+  .up-next-where {
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .up-next svg {
+    flex-shrink: 0;
   }
 }
 

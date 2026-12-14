@@ -39,6 +39,7 @@ import {
   eventsOn,
   occurrenceLabel,
   allRecipes,
+  type Meal,
   type Recipe,
 } from "@/lib/data";
 import { offlineMessage } from "@/lib/network";
@@ -77,11 +78,10 @@ const titles: Record<
   View,
   { title: string; button: string; editor?: Editor["kind"] }
 > = {
-  overview: { title: "Today", button: "Add something", editor: "quick" },
+  overview: { title: "Today", button: "Add something" },
   calendar: {
     title: "Family calendar",
     button: "Add an event",
-    editor: "event",
   },
   meals: { title: "Meal planner", button: "Browse recipes" },
   shopping: {
@@ -126,6 +126,8 @@ function AppContent() {
     signOut,
   } = usePlanner();
   const [view, setView] = useState<View>("overview");
+  const [focusDay, setFocusDay] = useState<string>();
+  const [mealSlot, setMealSlot] = useState<Meal["slot"]>();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -142,6 +144,7 @@ function AppContent() {
   useEffect(() => {
     const sync = () => {
       const hash = window.location.hash.slice(1).split("?")[0];
+      if (!hash || hash === "overview") setFocusDay(undefined);
       setView(Object.hasOwn(titles, hash) ? (hash as View) : "overview");
     };
     sync();
@@ -190,7 +193,11 @@ function AppContent() {
     window.addEventListener("hashchange", showLinkedPlan);
     return () => window.removeEventListener("hashchange", showLinkedPlan);
   }, [phase, data.events, data.tasks]);
-  function navigate(next: View) {
+  function navigate(next: View, day?: string, slot?: Meal["slot"]) {
+    if (next !== view || next === "overview") {
+      setFocusDay(day);
+      setMealSlot(slot);
+    }
     setView(next);
     window.location.hash = next;
     setMobileOpen(false);
@@ -208,7 +215,11 @@ function AppContent() {
   }
   // The page's main action, shared by its heading button and the phone + button.
   function pageAction() {
-    if (view === "tools") {
+    if (view === "overview") {
+      open({ kind: "quick", date: focusDay });
+    } else if (view === "calendar") {
+      open({ kind: "event", date: focusDay });
+    } else if (view === "tools") {
       document.getElementById("tool-review")?.click();
       window.scrollTo({ top: 0, behavior: "instant" });
     } else if (view === "shopping") {
@@ -512,9 +523,15 @@ function AppContent() {
               </div>
             )
           )}
-          {view === "overview" && <Overview {...props} />}{" "}
-          {view === "calendar" && <Calendar {...props} />}{" "}
-          {view === "meals" && <Meals {...props} />}{" "}
+          {view === "overview" && (
+            <Overview {...props} day={focusDay} selectDay={setFocusDay} />
+          )}{" "}
+          {view === "calendar" && (
+            <Calendar {...props} day={focusDay} selectDay={setFocusDay} />
+          )}{" "}
+          {view === "meals" && (
+            <Meals {...props} initialDay={focusDay} initialSlot={mealSlot} />
+          )}{" "}
           {view === "shopping" && <Shopping {...props} />}{" "}
           {view === "chores" && <Chores {...props} />}{" "}
           {view === "board" && <Board {...props} />}{" "}

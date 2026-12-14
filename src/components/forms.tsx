@@ -52,11 +52,11 @@ export type Editor =
       day?: string;
       rescheduleFrom?: { eventId: string; day: string };
     }
-  | { kind: "task"; item?: Task; memberId?: string }
+  | { kind: "task"; item?: Task; memberId?: string; date?: string }
   | { kind: "shopping"; item?: ShoppingItem }
   | { kind: "note"; item?: Note }
   | { kind: "member"; item?: Member }
-  | { kind: "quick" };
+  | { kind: "quick"; date?: string };
 export function EditorModal({
   editor,
   onClose,
@@ -429,7 +429,11 @@ export function EditorModal({
       subtitle={
         event && event.repeat !== "none"
           ? "Changes apply to every repeat of this event."
-          : undefined
+          : editor.kind === "quick" &&
+              editor.date &&
+              editor.date !== dateKey(new Date())
+            ? `Adding plans for ${formatDate(editor.date, { dateStyle: "full" })}`
+            : undefined
       }
       onClose={onClose}
     >
@@ -459,7 +463,16 @@ export function EditorModal({
               string,
             ][]
           ).map(([kind, Icon, title, description]) => (
-            <button key={kind} onClick={() => open({ kind } as Editor)}>
+            <button
+              key={kind}
+              onClick={() =>
+                open(
+                  kind === "task" || kind === "event"
+                    ? { kind, date: editor.date }
+                    : { kind },
+                )
+              }
+            >
               <span
                 className={`quick-icon ${kind === "event" ? "lavender" : kind === "task" ? "sage" : kind === "shopping" ? "peach" : "yellow"}`}
               >
@@ -788,7 +801,9 @@ export function EditorModal({
                   <input
                     name="due"
                     type="date"
-                    defaultValue={editor.item?.due ?? dateKey(new Date())}
+                    defaultValue={
+                      editor.item?.due ?? editor.date ?? dateKey(new Date())
+                    }
                     required
                   />
                 </Field>

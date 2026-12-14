@@ -35,15 +35,19 @@ export function CalendarWeek({
   days,
   member,
   open,
+  initialDay,
 }: {
   days: Date[];
   member: string;
   open: (editor: Editor) => void;
+  initialDay?: string;
 }) {
   const { data } = usePlanner();
   const phone = useMediaQuery(PHONE);
-  const [showEarlier, setShowEarlier] = useState(false);
   const today = dateKey(new Date());
+  const [showEarlier, setShowEarlier] = useState(
+    !!initialDay && initialDay >= dateKey(days[0]) && initialDay < today,
+  );
   const todayIndex = days.findIndex((d) => dateKey(d) === today);
   const earlier = phone && !showEarlier && todayIndex > 0 ? todayIndex : 0;
   const spans = weekSpans(data.events, dateKey(days[0]), member).filter(

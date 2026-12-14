@@ -15,6 +15,7 @@ import {
   dateKey,
   eventsOn,
   formatDate,
+  fromKey,
   occurrenceLabel,
   occurrenceOn,
   startOfWeek,
@@ -26,7 +27,7 @@ import { GoogleCalendarSettings } from "./google-calendar";
 import { CalendarLinkSettings } from "./calendar-link";
 import { calendarFile } from "@/lib/ics";
 import { downloadFile } from "@/lib/download";
-import { EventRow, type ViewProps } from "./overview";
+import { EventRow, type DaySelection, type ViewProps } from "./overview";
 import { CalendarWeek } from "./calendar-week";
 import { NoticeImport } from "./notice-import";
 
@@ -41,9 +42,9 @@ const monthNames = Array.from({ length: 12 }, (_, m) =>
 function range(from: Date, to: Date) {
   return `${formatDate(from)} – ${formatDate(to)} ${to.getFullYear()}`;
 }
-export function Calendar({ open }: ViewProps) {
+export function Calendar({ open, day, selectDay }: ViewProps & DaySelection) {
   const { data, notify } = usePlanner();
-  const [date, setDate] = useState(new Date());
+  const [date, setDate] = useState(() => (day ? fromKey(day) : new Date()));
   const [mode, setMode] = useState<Mode>("week");
   const [member, setMember] = useState("all");
   const [googleOpen, setGoogleOpen] = useState(false);
@@ -54,7 +55,7 @@ export function Calendar({ open }: ViewProps) {
   const today = dateKey(new Date());
   // The month grid previews events; phones also show the chosen day's agenda.
   const phone = useMediaQuery(PHONE);
-  const [selectedDay, setSelectedDay] = useState(today);
+  const selectedDay = day ?? today;
   const dayDetail = useRef<HTMLDivElement>(null);
   const monday = data.settings.weekStartsMonday;
   const year = date.getFullYear();
@@ -93,7 +94,7 @@ export function Calendar({ open }: ViewProps) {
   function show(next: Date, nextMode: Mode) {
     setDate(next);
     setMode(nextMode);
-    setSelectedDay(dateKey(next));
+    selectDay(dateKey(next));
   }
   function jumpTo(month: number) {
     show(
@@ -103,7 +104,7 @@ export function Calendar({ open }: ViewProps) {
     setPickerYear(null);
   }
   function revealDay(key: string) {
-    setSelectedDay(key);
+    selectDay(key);
     requestAnimationFrame(() => {
       dayDetail.current?.scrollIntoView({ block: "start" });
       dayDetail.current?.focus({ preventScroll: true });
@@ -365,7 +366,12 @@ export function Calendar({ open }: ViewProps) {
           )}
         </section>
       ) : mode === "week" ? (
-        <CalendarWeek days={days} member={member} open={open} />
+        <CalendarWeek
+          days={days}
+          member={member}
+          open={open}
+          initialDay={day}
+        />
       ) : (
         <section
           className={`card calendar-container ${mode}`}
@@ -399,7 +405,7 @@ export function Calendar({ open }: ViewProps) {
                         }
                         aria-pressed={phone ? key === selectedDay : undefined}
                         onClick={() =>
-                          phone ? setSelectedDay(key) : show(d, "week")
+                          phone ? selectDay(key) : show(d, "week")
                         }
                       >
                         {d.getDate()}

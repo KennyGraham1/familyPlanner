@@ -9,6 +9,26 @@ import {
   type Task,
 } from "./data";
 
+/** Show chores due on the day, carrying unfinished work forward to today only.
+ * Keep a late completion in today's progress until the end of the day. */
+export function choresForDay(tasks: Task[], day: string, today: string) {
+  return tasks
+    .filter(
+      (task) =>
+        task.due === day ||
+        (day === today &&
+          task.due < today &&
+          (!task.done ||
+            (task.doneAt && dateKey(new Date(task.doneAt)) === today))),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.done) - Number(b.done) ||
+        a.due.localeCompare(b.due) ||
+        Number(b.priority === "high") - Number(a.priority === "high"),
+    );
+}
+
 /** A thank-you that notices finishing touches: someone's last chore, or everyone's. */
 export function cheer(
   tasks: { id: string; memberId: string; done: boolean }[],

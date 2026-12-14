@@ -20,6 +20,7 @@ import {
   addDays,
   dateKey,
   formatDate,
+  fromKey,
   allRecipes,
   startOfWeek,
   uid,
@@ -64,7 +65,15 @@ export function RecipeModal({
   );
   const [tab, setTab] = useState<"ingredients" | "method">("ingredients");
   const [checked, setChecked] = useState<number[]>([]);
-  const [servings, setServings] = useState(recipe.servings);
+  const [servings, setServings] = useState(
+    () =>
+      data.meals.find(
+        (meal) =>
+          meal.date === initialDate &&
+          meal.slot === initialSlot &&
+          meal.recipeId === recipe.id,
+      )?.servings ?? recipe.servings,
+  );
   const [busy, setBusy] = useState(false);
   async function addIngredients() {
     const lines = shoppingPlan(data, [{ recipeId: recipe.id, servings }]);
@@ -153,7 +162,7 @@ export function RecipeModal({
         </span>
         <span>
           <Users size={16} />
-          Serves {recipe.servings}
+          Serves {servings}
         </span>
         <span>
           <Leaf size={16} />
@@ -303,21 +312,28 @@ function CalendarIcon() {
   return <Utensils size={18} />;
 }
 
-export function Meals({ openRecipe }: ViewProps) {
-  const { data, apply, applyWithUndo, notify, currentMemberId } = usePlanner();
+export function Meals({
+  openRecipe,
+  initialDay,
+  initialSlot,
+}: ViewProps & {
+  initialDay?: string;
+  initialSlot?: Meal["slot"];
+}) {
+  const { data, applyWithUndo, notify, currentMemberId } = usePlanner();
   const recipes = allRecipes(data);
   const [shoppingOpen, setShoppingOpen] = useState(false);
-  const [mealNote, setMealNote] = useState("");
   const [week, setWeek] = useState(
-    startOfWeek(new Date(), data.settings.weekStartsMonday),
+    startOfWeek(
+      initialDay ? fromKey(initialDay) : new Date(),
+      data.settings.weekStartsMonday,
+    ),
   );
-  const [slot, setSlot] = useState<Meal["slot"]>("Dinner");
+  const [slot, setSlot] = useState<Meal["slot"]>(initialSlot ?? "Dinner");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All recipes");
   const [limit, setLimit] = useState(12);
-  const [pickerSearch, setPickerSearch] = useState("");
-  const [pickDate, setPickDate] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<Recipe | null>(null);
+  const { openMeal, picker } = useMealPicker(slot);
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const weekMeals = data.meals.filter(
     (m) => m.date >= dateKey(week) && m.date <= dateKey(addDays(week, 6)),
@@ -443,10 +459,7 @@ export function Meals({ openRecipe }: ViewProps) {
                   <>
                     <button
                       className="planned-meal"
-                      onClick={() => {
-                        setPickDate(key);
-                        setChosen(recipe);
-                      }}
+                      onClick={() => openMeal(key, recipe)}
                     >
                       <img
                         src={recipe.image}
@@ -461,9 +474,7 @@ export function Meals({ openRecipe }: ViewProps) {
                       </small>
                     </button>
                     <div className="meal-day-actions">
-                      <button onClick={() => setPickDate(key)}>
-                        Swap meal
-                      </button>
+                      <button onClick={() => openMeal(key)}>Swap meal</button>
                       <button
                         aria-label={`Remove ${slot.toLowerCase()} on ${formatDate(d)}`}
                         onClick={() =>
@@ -482,7 +493,7 @@ export function Meals({ openRecipe }: ViewProps) {
                     </div>
                   </>
                 ) : (
-                  <button className="add-meal" onClick={() => setPickDate(key)}>
+                  <button className="add-meal" onClick={() => openMeal(key)}>
                     <Plus size={22} />
                     <span>Add a meal</span>
                   </button>
@@ -610,100 +621,133 @@ export function Meals({ openRecipe }: ViewProps) {
       {!visible.length && (
         <p className="no-results">No recipes found. Try another search.</p>
       )}
-      {pickDate && !chosen && (
-        <Modal
-          title={`What’s for ${slot.toLowerCase()}?`}
-          subtitle={`Choose something delicious for ${formatDate(pickDate, { weekday: "long", day: "numeric", month: "long" })}.`}
-          onClose={() => setPickDate(null)}
-        >
-          <form
-            className="meal-note-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (
-                await apply({
-                  collection: "meals",
-                  action: "upsert",
-                  value: {
-                    id: uid(),
-                    date: pickDate,
-                    slot,
-                    note: mealNote.trim(),
-                  },
-                })
-              ) {
-                setPickDate(null);
-                setMealNote("");
-                notify("Meal note saved.");
-              }
-            }}
-          >
-            <Field label="Or add a meal note">
-              <input
-                placeholder="Leftovers, eating out, packed lunch…"
-                maxLength={150}
-                required
-                value={mealNote}
-                onChange={(e) => setMealNote(e.target.value)}
-              />
-            </Field>
-            <button className="button secondary" disabled={!mealNote.trim()}>
-              Save meal note
-            </button>
-          </form>
-          <label className="search-field recipe-picker-search">
-            <Search size={17} />
-            <input
-              aria-label="Search meals for this day"
-              placeholder="Dish, country or ingredient…"
-              value={pickerSearch}
-              onChange={(e) => setPickerSearch(e.target.value)}
-            />
-          </label>
-          <div className="recipe-picker">
-            {recipes
-              .filter((r) => matchesRecipe(r, pickerSearch))
-              .sort(
-                (a, b) =>
-                  recipeSearchScore(b, pickerSearch) -
-                  recipeSearchScore(a, pickerSearch),
-              )
-              .map((r) => (
-                <button key={r.id} onClick={() => setChosen(r)}>
-                  <img src={r.image} alt="" loading="lazy" decoding="async" />
-                  <span>
-                    <strong>{r.name}</strong>
-                    <small>
-                      {r.cuisine} · {r.time} min · Serves {r.servings}
-                    </small>
-                  </span>
-                  <Plus size={18} />
-                </button>
-              ))}
-          </div>
-          {!recipes.some((r) => matchesRecipe(r, pickerSearch)) && (
-            <p className="no-results" role="status">
-              No recipes found. Try a dish, country or ingredient.
-            </p>
-          )}
-        </Modal>
-      )}
-      {chosen && (
-        <RecipeModal
-          recipe={chosen}
-          initialDate={pickDate ?? undefined}
-          initialSlot={slot}
-          onClose={() => {
-            setChosen(null);
-            setPickDate(null);
-          }}
-        />
-      )}
+      {picker}
       <div className="help-note">
         <Check size={15} /> Shopping adds missing ingredients without
         duplicating items already on your list. Review servings and cupboard
         ingredients before saving.
       </div>
     </>
+  );
+}
+
+export function useMealPicker(slot: Meal["slot"]) {
+  const [selection, setSelection] = useState<{
+    date: string;
+    recipe?: Recipe;
+  } | null>(null);
+  return {
+    openMeal: (date: string, recipe?: Recipe) => setSelection({ date, recipe }),
+    picker: selection && (
+      <MealPicker
+        date={selection.date}
+        slot={slot}
+        initialRecipe={selection.recipe}
+        onClose={() => setSelection(null)}
+      />
+    ),
+  };
+}
+
+function MealPicker({
+  date,
+  slot,
+  initialRecipe,
+  onClose,
+}: {
+  date: string;
+  slot: Meal["slot"];
+  initialRecipe?: Recipe;
+  onClose: () => void;
+}) {
+  const { data, apply, notify } = usePlanner();
+  const existing = data.meals.find((m) => m.date === date && m.slot === slot);
+  const [chosen, setChosen] = useState(initialRecipe);
+  const [pickerSearch, setPickerSearch] = useState("");
+  const [mealNote, setMealNote] = useState(existing?.note ?? "");
+  if (chosen)
+    return (
+      <RecipeModal
+        recipe={chosen}
+        initialDate={date}
+        initialSlot={slot}
+        onClose={onClose}
+      />
+    );
+  const matches = allRecipes(data)
+    .filter((r) => matchesRecipe(r, pickerSearch))
+    .sort(
+      (a, b) =>
+        recipeSearchScore(b, pickerSearch) - recipeSearchScore(a, pickerSearch),
+    );
+  return (
+    <Modal
+      title={`What’s for ${slot.toLowerCase()}?`}
+      subtitle={`Choose something delicious for ${formatDate(date, { weekday: "long", day: "numeric", month: "long" })}.`}
+      onClose={onClose}
+    >
+      <form
+        className="meal-note-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (
+            await apply({
+              collection: "meals",
+              action: "upsert",
+              value: {
+                id: existing?.id ?? uid(),
+                date,
+                slot,
+                note: mealNote.trim(),
+              },
+            })
+          ) {
+            onClose();
+            notify("Meal note saved.");
+          }
+        }}
+      >
+        <Field label="Meal note">
+          <input
+            placeholder="Leftovers, eating out, packed lunch…"
+            maxLength={150}
+            required
+            value={mealNote}
+            onChange={(e) => setMealNote(e.target.value)}
+          />
+        </Field>
+        <button className="button secondary" disabled={!mealNote.trim()}>
+          Save meal note
+        </button>
+      </form>
+      <label className="search-field recipe-picker-search">
+        <Search size={17} />
+        <input
+          aria-label="Search meals for this day"
+          placeholder="Dish, country or ingredient…"
+          value={pickerSearch}
+          onChange={(e) => setPickerSearch(e.target.value)}
+        />
+      </label>
+      <div className="recipe-picker">
+        {matches.map((r) => (
+          <button key={r.id} onClick={() => setChosen(r)}>
+            <img src={r.image} alt="" loading="lazy" decoding="async" />
+            <span>
+              <strong>{r.name}</strong>
+              <small>
+                {r.cuisine} · {r.time} min · Serves {r.servings}
+              </small>
+            </span>
+            <Plus size={18} />
+          </button>
+        ))}
+      </div>
+      {!matches.length && (
+        <p className="no-results" role="status">
+          No recipes found. Try a dish, country or ingredient.
+        </p>
+      )}
+    </Modal>
   );
 }
